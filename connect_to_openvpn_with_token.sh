@@ -19,6 +19,9 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
+# Get the directory where this script is located
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 # This function allows you to check if the required tools have been installed.
 check_tool() {
   cmd=$1
@@ -150,9 +153,9 @@ IFS=' '
 protocol=${connection_settings[1]}
 encryption=${connection_settings[2]}
 
-prefix_filepath="openvpn_config/standard.ovpn"
+prefix_filepath="$SCRIPT_DIR/openvpn_config/standard.ovpn"
 if [[ $encryption == "strong" ]]; then
-  prefix_filepath="openvpn_config/strong.ovpn"
+  prefix_filepath="$SCRIPT_DIR/openvpn_config/strong.ovpn"
 fi
 
 if [[ $protocol == "udp" ]]; then
@@ -176,8 +179,8 @@ echo "remote $OVPN_SERVER_IP $port $protocol" >> /opt/piavpn-manual/pia.ovpn
 # Copy the up/down scripts to /opt/piavpn-manual/
 # based upon use of PIA DNS
 if [[ $PIA_DNS != "true" ]]; then
-  cp openvpn_config/openvpn_up.sh /opt/piavpn-manual/
-  cp openvpn_config/openvpn_down.sh /opt/piavpn-manual/
+  cp "$SCRIPT_DIR/openvpn_config/openvpn_up.sh" /opt/piavpn-manual/
+  cp "$SCRIPT_DIR/openvpn_config/openvpn_down.sh" /opt/piavpn-manual/
   echo -e "${red}This configuration will not use PIA DNS.${nc}"
   echo "If you want to also enable PIA DNS, please start the script"
   echo "with the env var PIA_DNS=true. Example:"
@@ -185,8 +188,8 @@ if [[ $PIA_DNS != "true" ]]; then
     PIA_TOKEN=\""$PIA_TOKEN"\" CONNECTION_SETTINGS=\""$CONNECTION_SETTINGS"\" \
     PIA_PF=true PIA_DNS=true ./connect_to_openvpn_with_token.sh
 else
-  cp openvpn_config/openvpn_up_dnsoverwrite.sh /opt/piavpn-manual/openvpn_up.sh
-  cp openvpn_config/openvpn_down_dnsoverwrite.sh /opt/piavpn-manual/openvpn_down.sh
+  cp "$SCRIPT_DIR/openvpn_config/openvpn_up_dnsoverwrite.sh" /opt/piavpn-manual/openvpn_up.sh
+  cp "$SCRIPT_DIR/openvpn_config/openvpn_down_dnsoverwrite.sh" /opt/piavpn-manual/openvpn_down.sh
 fi
 
 # Start the OpenVPN interface.
@@ -273,4 +276,4 @@ $ ${green}PIA_TOKEN=$PIA_TOKEN \\
 PIA_TOKEN=$PIA_TOKEN \
   PF_GATEWAY=$gateway_ip \
   PF_HOSTNAME=$OVPN_HOSTNAME \
-  ./port_forwarding.sh
+  "$SCRIPT_DIR/port_forwarding.sh"

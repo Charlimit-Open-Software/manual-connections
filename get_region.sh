@@ -19,6 +19,9 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
+# Get the directory where this script is located
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 # This function allows you to check if the required tools have been installed.
 check_tool() {
   cmd=$1
@@ -222,7 +225,7 @@ if [[ -z $PIA_TOKEN ]]; then
     echo -e "$ PIA_USER=p0123456 PIA_PASS=xxx ./get_region.sh${nc}"
     exit 0
   fi
-  ./get_token.sh
+  "$SCRIPT_DIR/get_token.sh"
   PIA_TOKEN=$( awk 'NR == 1' /opt/piavpn-manual/token )
   export PIA_TOKEN
   rm -f /opt/piavpn-manual/token
@@ -241,7 +244,7 @@ if [[ $VPN_PROTOCOL == "wireguard" ]]; then
   echo -e "PIA_PF=$PIA_PF ./connect_to_wireguard_with_token.sh${nc}"
   echo
   PIA_PF=$PIA_PF PIA_TOKEN=$PIA_TOKEN WG_SERVER_IP=$bestServer_WG_IP \
-    WG_HOSTNAME=$bestServer_WG_hostname ./connect_to_wireguard_with_token.sh
+    WG_HOSTNAME=$bestServer_WG_hostname "$SCRIPT_DIR/connect_to_wireguard_with_token.sh"
   rm -f /opt/piavpn-manual/latencyList
   exit 0
 fi
@@ -267,7 +270,7 @@ if [[ $VPN_PROTOCOL == openvpn* ]]; then
     OVPN_SERVER_IP=$serverIP \
     OVPN_HOSTNAME=$serverHostname \
     CONNECTION_SETTINGS=$VPN_PROTOCOL \
-    ./connect_to_openvpn_with_token.sh
+    "$SCRIPT_DIR/connect_to_openvpn_with_token.sh"
   rm -f /opt/piavpn-manual/latencyList
   exit 0
 fi

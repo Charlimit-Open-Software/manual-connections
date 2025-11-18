@@ -19,77 +19,112 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-# This function allows you to check if the required tools have been installed.
-check_tool() {
-  cmd=$1
-  if ! command -v "$cmd" >/dev/null; then
-    echo "$cmd could not be found"
-    echo "Please install $cmd"
-    exit 1
-  fi
+# Get the directory where this script is located
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Source common functions library
+# shellcheck source=common_functions.sh
+source "${SCRIPT_DIR}/common_functions.sh"
+
+# Initialize common functions
+init_common "$@"
+
+# Show help if requested
+if check_help_flag "$@"; then
+  show_help \
+    "get_token.sh" \
+    "Authenticate with PIA and generate an authentication token" \
+    "sudo PIA_USER=p0123456 PIA_PASS=password ./get_token.sh" \
+    "    None"
+  exit 0
+fi
+
+# Cleanup function for this script
+cleanup() {
+  local exit_code=$?
+  debug "Cleanup function called with exit code: $exit_code"
+  # No temporary files to clean up in this script
+  exit "$exit_code"
 }
 
-# Now we call the function to make sure we can use curl and jq.
+# Set up trap to call cleanup on exit
+trap cleanup EXIT INT TERM
+
+# Verify running as root
+require_root
+
+# Check required tools
 check_tool curl
 check_tool jq
 
 # This function creates a timestamp, to use for setting $TOKEN_EXPIRATION
 timeout_timestamp() {
-  date +"%c" --date='1 day' # Timestamp 24 hours
+  date +"%c" --date='1 day' 2>/dev/null || date -v+1d +"%c" 2>/dev/null || error_exit "Failed to calculate expiration timestamp"
 }
 
-# Check if terminal allows output, if yes, define colors for output
-if [[ -t 1 ]]; then
-  ncolors=$(tput colors)
-  if [[ -n $ncolors && $ncolors -ge 8 ]]; then
-    red=$(tput setaf 1) # ANSI red
-    green=$(tput setaf 2) # ANSI green
-    nc=$(tput sgr0) # No Color
-  else
-    red=''
-    green=''
-    nc='' # No Color
-  fi
+# Create working directory with secure permissions
+secure_mkdir /opt/piavpn-manual
+
+# Validate environment variables
+if [[ -z ${PIA_USER:-} || -z ${PIA_PASS:-} ]]; then
+  error_exit "Missing required environment variables PIA_USER and PIA_PASS.
+Example: sudo PIA_USER=p0123456 PIA_PASS=xxx ./get_token.sh"
 fi
 
-# Only allow script to run as root
-if (( EUID != 0 )); then
-  echo -e "${red}This script needs to be run as root. Try again with 'sudo $0'${nc}"
-  exit 1
+# Validate PIA username format
+if ! validate_pia_username "$PIA_USER"; then
+  error_exit "Invalid PIA_USER format. Must be 8 characters starting with 'p' followed by 7 digits (e.g., p0123456)"
 fi
 
-mkdir -p /opt/piavpn-manual
-
-if [[ -z $PIA_USER || -z $PIA_PASS ]]; then
-  echo "If you want this script to automatically get a token from the Meta"
-  echo "service, please add the variables PIA_USER and PIA_PASS. Example:"
-  echo "$ PIA_USER=p0123456 PIA_PASS=xxx ./get_token.sh"
-  exit 1
+# Validate PIA password format
+if ! validate_pia_password "$PIA_PASS"; then
+  error_exit "Invalid PIA_PASS format. Must be at least 8 characters long"
 fi
 
-echo -n "Checking login credentials..."
+info "Checking login credentials..."
+debug "PIA_USER: $PIA_USER"
 
+# Make API request to get token
 generateTokenResponse=$(curl -s --location --request POST \
+  --max-time 30 \
+  --retry 3 \
+  --retry-delay 2 \
   'https://www.privateinternetaccess.com/api/client/v2/token' \
-  --form "username=$PIA_USER" \
-  --form "password=$PIA_PASS" )
+  --form "username=${PIA_USER}" \
+  --form "password=${PIA_PASS}") || error_exit "Failed to connect to PIA API"
 
-if [ "$(echo "$generateTokenResponse" | jq -r '.token')" == "" ]; then
-  echo
-  echo
-  echo -e "${red}Could not authenticate with the login credentials provided!${nc}"
-  echo
-  exit
+debug "API Response received"
+
+# Parse and validate token from response
+token=$(echo "$generateTokenResponse" | jq -r '.token' 2>/dev/null)
+
+if [[ -z "$token" || "$token" == "null" ]]; then
+  log_message "ERROR" "Authentication failed for user: $PIA_USER"
+  error_exit "Could not authenticate with the login credentials provided!"
 fi
 
-echo -e "${green}OK!"
-echo
-token=$(echo "$generateTokenResponse" | jq -r '.token')
+success "Authentication successful!"
+
+# Calculate token expiration
 tokenExpiration=$(timeout_timestamp)
 tokenLocation=/opt/piavpn-manual/token
-echo -e "PIA_TOKEN=$token${nc}"
-echo "$token" > "$tokenLocation" || exit 1
+
+info "PIA_TOKEN=${token}"
+
+# Save token with secure permissions
+{
+  echo "$token"
+  echo "$tokenExpiration"
+} | secure_create_file "$tokenLocation" "$(cat -)"
+
+# Alternative approach for secure file creation
+old_umask=$(umask)
+umask 077
+echo "$token" > "$tokenLocation" || error_exit "Failed to save token"
 echo "$tokenExpiration" >> "$tokenLocation"
-echo
-echo "This token will expire in 24 hours, on $tokenExpiration."
-echo
+umask "$old_umask"
+
+success "Token saved to $tokenLocation"
+info "This token will expire in 24 hours, on $tokenExpiration."
+
+log_message "INFO" "Token generated successfully for user: $PIA_USER"

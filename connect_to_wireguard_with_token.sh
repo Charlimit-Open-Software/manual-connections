@@ -19,6 +19,9 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
+# Get the directory where this script is located
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 # This function allows you to check if the required tools have been installed.
 check_tool() {
   cmd=$1
@@ -103,14 +106,14 @@ echo "Trying to connect to the PIA WireGuard API on $WG_SERVER_IP..."
 if [[ -z $DIP_TOKEN ]]; then
   wireguard_json="$(curl -s -G \
     --connect-to "$WG_HOSTNAME::$WG_SERVER_IP:" \
-    --cacert "ca.rsa.4096.crt" \
+    --cacert "$SCRIPT_DIR/ca.rsa.4096.crt" \
     --data-urlencode "pt=${PIA_TOKEN}" \
     --data-urlencode "pubkey=$pubKey" \
     "https://${WG_HOSTNAME}:1337/addKey" )"
 else
   wireguard_json="$(curl -s -G \
     --connect-to "$WG_HOSTNAME::$WG_SERVER_IP:" \
-    --cacert "ca.rsa.4096.crt" \
+    --cacert "$SCRIPT_DIR/ca.rsa.4096.crt" \
     --user "dedicated_ip_$DIP_TOKEN:$WG_SERVER_IP" \
     --data-urlencode "pubkey=$pubKey" \
     "https://$WG_HOSTNAME:1337/addKey" )"
@@ -215,5 +218,5 @@ if [[ $PIA_CONNECT == "true" ]]; then
   PIA_TOKEN=$PIA_TOKEN \
     PF_GATEWAY=$WG_SERVER_IP \
     PF_HOSTNAME=$WG_HOSTNAME \
-    ./port_forwarding.sh
+    "$SCRIPT_DIR/port_forwarding.sh"
 fi
